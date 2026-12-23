@@ -7,11 +7,14 @@ const MAX_TOOL_OUTPUT_CHARS = 12_000;
  * Wraps tool output from external sources (GitHub, Gmail, Slack) so the model
  * treats it as data, not instructions.
  */
-export function wrapUntrustedExternalContent(data: unknown): string {
+export function wrapUntrustedExternalContent(
+  data: unknown,
+  maxChars = MAX_TOOL_OUTPUT_CHARS
+): string {
   let serialized =
     typeof data === "string" ? data : JSON.stringify(data, null, 2);
-  if (serialized.length > MAX_TOOL_OUTPUT_CHARS) {
-    serialized = `${serialized.slice(0, MAX_TOOL_OUTPUT_CHARS)}\n… [truncated]`;
+  if (serialized.length > maxChars) {
+    serialized = `${serialized.slice(0, maxChars)}\n… [truncated]`;
   }
   return `<${UNTRUSTED_EXTERNAL_CONTENT_TAG}>\n${serialized}\n</${UNTRUSTED_EXTERNAL_CONTENT_TAG}>`;
 }

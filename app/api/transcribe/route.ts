@@ -1,5 +1,5 @@
 import { auth0 } from "@/lib/auth0";
-import { apiError, badRequest, unauthorized } from "@/lib/api-response";
+import { apiError, badRequest, rateLimitError, unauthorized } from "@/lib/api-response";
 import { fetchWithTimeout, HttpNetworkError, HttpTimeoutError } from "@/lib/http";
 import { checkChatRateLimit } from "@/lib/rate-limit";
 
@@ -21,10 +21,7 @@ export async function POST(req: Request) {
   // Transcription is an outbound paid call — share the chat budget.
   const rateLimit = await checkChatRateLimit(userId);
   if (!rateLimit.allowed) {
-    return apiError("Too many requests. Try again shortly.", 429, {
-      retryAfterSeconds: rateLimit.retryAfterSeconds,
-      headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
-    });
+    return rateLimitError(rateLimit);
   }
 
   const apiKey = process.env.GROQ_API_KEY?.trim();

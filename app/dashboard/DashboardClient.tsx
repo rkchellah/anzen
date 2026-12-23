@@ -4,15 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, RefreshCw, ShieldQuestion } from "lucide-react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { getToolParts } from "@/agent/action-descriptions";
 import { findPendingManualApprovals, hasPendingManualApprovals } from "@/agent/pending-approvals";
 import {
   chatErrorMessage,
   errorMessage,
   isAbortError,
   requestJson,
+  STATUS_TIMEOUT_MS,
 } from "@/lib/client-api";
 import {
   deriveChatTitle,
+  isChatSaved,
   loadChats,
   newChatId,
   removeChat,
@@ -175,6 +178,7 @@ export default function DashboardClient({
   // this user has already been through it.
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [editingName, setEditingName] = useState(false);
+  const [onboardingSkipped, setOnboardingSkipped] = useState(false);
   const [models, setModels] = useState<AnzenModelOption[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const { isDark: d, toggleDarkMode } = useAnzenTheme();
@@ -204,7 +208,7 @@ export default function DashboardClient({
     []
   );
 
-  const { messages, sendMessage, status: chatStatus, setMessages, addToolApprovalResponse, error: chatError, clearError } = useChat({
+  const { messages, sendMessage, stop, status: chatStatus, setMessages, addToolApprovalResponse, error: chatError, clearError } = useChat({
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onError: (error) => {
@@ -213,6 +217,11 @@ export default function DashboardClient({
     },
   });
   const isLoading = chatStatus === "streaming" || chatStatus === "submitted";
+  // Stopping can't recall a write the user already confirmed, so don't offer it
+  // while one is running.
+  const writeInProgress = getToolParts(messages.at(-1) ?? {}).some(
+    (part) => part.state === "approval-responded" && part.approval?.approved === true
+  );
   const pendingApprovals = findPendingManualApprovals(messages);
 
   // One controller per concern so a refresh supersedes its own in-flight
@@ -275,7 +284,10 @@ export default function DashboardClient({
     try {
       const data = await requestJson<{
         results?: Record<string, { success?: boolean }>;
-      }>("/api/status", { signal: controller.signal });
+      }>("/api/status", {
+        signal: controller.signal,
+        timeoutMs: STATUS_TIMEOUT_MS,
+      });
       const results = data.results ?? {};
       setConnStatus({
         github: results["github"]?.success === true,
@@ -357,13 +369,7 @@ export default function DashboardClient({
         // would rewrite the chat with a fresh `updatedAt` and jump it to the
         // top of the sidebar for having been read.
         const stored = previous.find((chat) => chat.id === id);
-        if (
-          stored &&
-          stored.messages.length === messages.length &&
-          stored.messages.at(-1)?.id === messages.at(-1)?.id
-        ) {
-          return previous;
-        }
+        if (isChatSaved(stored, messages)) return previous;
 
         const next = upsertChat(previous, {
           id,
@@ -567,6 +573,21 @@ export default function DashboardClient({
       defaultOpen={false}
       className="h-screen overflow-hidden"
     >
+      <AnzenOnboarding
+        open={(needsOnboarding && !onboardingSkipped) || editingName}
+        profile={profile}
+        suggestedFullName={identity.first ? identity.full : undefined}
+        firstRun={!editingName}
+        onSaved={(saved) => {
+          setProfile(saved);
+          setEditingName(false);
+        }}
+        onDismiss={() => {
+          setEditingName(false);
+          setOnboardingSkipped(true);
+        }}
+      />
+
       <AnzenSidebar
         activePage={activePage}
         onNavigate={setActivePage}
@@ -653,6 +674,7 @@ export default function DashboardClient({
                 onSubmit={handleSend}
                 onSuggestion={handleSuggestion}
                 isGenerating={isLoading}
+                stop={writeInProgress ? undefined : () => void stop()}
                 suggestions={SUGGESTIONS}
                 toolApprovals={
                   <AnzenToolApprovals
@@ -689,6 +711,7 @@ export default function DashboardClient({
                     )}
                     {statusError && (
                       <Alert variant="destructive">
+                        <AlertTitle>Couldn&apos;t check your connected apps</AlertTitle>
                         <AlertDescription className="flex flex-wrap items-center gap-2">
                           <span>{statusError}</span>
                           <Button size="sm" variant="outline" onClick={() => void fetchConnectionStatus()}>

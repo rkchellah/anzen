@@ -69,6 +69,22 @@ export function saveChats(chats: StoredChat[]): void {
   }
 }
 
+/**
+ * True when `stored` already holds this exact thread. Compares the last
+ * message's content, not just its id: a reply keeps one id while it streams, so
+ * an id check would mistake a half-finished answer for the finished one.
+ */
+export function isChatSaved(
+  stored: StoredChat | undefined,
+  messages: UIMessage[]
+): boolean {
+  return (
+    stored !== undefined &&
+    stored.messages.length === messages.length &&
+    JSON.stringify(stored.messages.at(-1)) === JSON.stringify(messages.at(-1))
+  );
+}
+
 export function removeChat(chats: StoredChat[], id: string): StoredChat[] {
   return chats.filter((chat) => chat.id !== id);
 }

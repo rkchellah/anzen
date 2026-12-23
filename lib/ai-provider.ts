@@ -230,6 +230,8 @@ function createFallbackModel(primary: any, fallback: any): LanguageModel {
       try {
         return await primary.doStream(options);
       } catch (error) {
+        // The user pressed Stop — not a provider failure.
+        if (options.abortSignal?.aborted) throw error;
         console.warn(
           `[ai-provider] Primary model (${primary.modelId}) failed (${
             error instanceof Error ? error.message : String(error)
@@ -243,6 +245,8 @@ function createFallbackModel(primary: any, fallback: any): LanguageModel {
       try {
         return await primary.doGenerate(options);
       } catch (error) {
+        // The user pressed Stop — not a provider failure.
+        if (options.abortSignal?.aborted) throw error;
         console.warn(
           `[ai-provider] Primary model (${primary.modelId}) failed (${
             error instanceof Error ? error.message : String(error)

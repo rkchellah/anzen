@@ -1,5 +1,5 @@
 import { auth0 } from "@/lib/auth0";
-import { apiError, badRequest, readJsonObject, unauthorized } from "@/lib/api-response";
+import { apiError, badRequest, rateLimitError, readJsonObject, unauthorized } from "@/lib/api-response";
 import { checkChatRateLimit } from "@/lib/rate-limit";
 import {
   streamText,
@@ -57,10 +57,7 @@ export async function POST(req: Request) {
   // token exchanges or provider calls.
   const rateLimit = await checkChatRateLimit(userId);
   if (!rateLimit.allowed) {
-    return apiError("You're sending requests too fast. Try again shortly.", 429, {
-      retryAfterSeconds: rateLimit.retryAfterSeconds,
-      headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
-    });
+    return rateLimitError(rateLimit);
   }
 
   const body = await readJsonObject(req);
@@ -140,6 +137,8 @@ export async function POST(req: Request) {
         profile.preferredName
       ),
       messages: modelMessages,
+      // Stop generating (and paying) when the user presses Stop.
+      abortSignal: req.signal,
       tools: {
         ...getGithubTools(auth0Token, userId),
         ...getGmailTools(auth0Token, userId),

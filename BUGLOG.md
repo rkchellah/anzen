@@ -411,11 +411,29 @@ Consolidated from hackathon build notes, Auth0 dashboard work, and post-submissi
 
 ---
 
+## Phase 10 — December 2026 chat reliability fixes
+
+**File:** `lib/rate-limit.ts`, `lib/api-response.ts`, `app/api/chat/route.ts`, `app/api/transcribe/route.ts`, `app/api/status/route.ts`, `lib/http.ts`, `lib/client-api.ts`, `lib/chat-history.ts`, `app/dashboard/DashboardClient.tsx`, `components/AnzenOnboarding.tsx`, `components/ui/chat.tsx`, `agent/tools/gmail.ts`, `agent/gmail-body.ts`  
+**Found:** The production Upstash hostname stopped resolving, so the rate limiter refused every chat with a misleading "too fast" message. Reviewing that turned up the other problems below.  
+**Fix:**
+- A limiter outage returns 503 with an "unavailable" message; 429 is only for real rate limiting. A limiter timeout, which the library reports as success, is also refused in production.
+- `/api/status` bounds each Auth0 check at 8s and the browser waits 30s, so the fallback check can finish. The chat notice names the connection check instead of looking like a chat failure.
+- Saved chats compare the last message's content, not its id, so a half-streamed answer no longer blocks saving the finished one.
+- Stop is wired to `useChat`. It is hidden while a confirmed write runs, because stopping cannot recall it.
+- `AnzenOnboarding` is rendered. First run can be skipped only if saving fails.
+- `listUnreadEmails` reads body text (max 2,000 characters per email, 16,000 per listing) with a 10s timeout per Gmail call. Privacy text updated to say so.  
+**Tests:** `node scripts/test-chat-reliability.mjs`  
+**Not done:** restoring the Upstash database is an account change, not a code change.  
+**Severity:** high  
+**Status:** Resolved in code
+
+---
+
 ## Summary
 
 | Status | Count |
 |--------|-------|
-| **Resolved** | 14 |
+| **Resolved** | 15 |
 | **Open** | 11 |
 
 **See also:** [ARCHITECTURE.md](./ARCHITECTURE.md) for how Auth0 Token Vault fits together in this repo.

@@ -5,6 +5,7 @@ import { runAuditedWrite } from "@/lib/audit-log";
 import { throwToolError } from "@/lib/tool-errors";
 import { assertWriteAllowed } from "@/lib/tool-permissions";
 import { assertWriteMatchesLatestUserIntent } from "@/lib/write-execute-guard";
+import { extractEmailText } from "@/agent/gmail-body";
 import { wrapUntrustedExternalContent } from "@/agent/wrap-untrusted-content";
 import {
   clampCount,
@@ -14,9 +15,17 @@ import {
 
 const GMAIL_PROVIDER = "google-oauth2" as const;
 
-/** Each result is a separate metadata fetch, so keep the fan-out bounded. */
+/** Each result is a separate message fetch, so keep the fan-out bounded. */
 const DEFAULT_EMAIL_COUNT = 10;
 const MAX_EMAIL_COUNT = 25;
+
+/** Body text is shared across the listing so many emails can't flood the model. */
+const TOTAL_BODY_CHARS = 16_000;
+const MAX_BODY_CHARS_PER_EMAIL = 2_000;
+const MAX_LIST_OUTPUT_CHARS = 32_000;
+
+/** googleapis has no default timeout; a hung read would stall the whole chat. */
+const GMAIL_READ_OPTIONS = { timeout: 10_000 };
 
 /** RFC 5322 headers are newline-delimited — a newline in either field would inject headers. */
 function assertNoHeaderInjection(field: string, value: string): void {
@@ -35,7 +44,7 @@ function encodeHeader(value: string): string {
 export function getGmailTools(auth0Token: string, userId: string) {
   return {
     listUnreadEmails: tool({
-      description: "List the user's unread emails from Gmail.",
+      description: "List the user's unread emails from Gmail, including body text for summarizing. Long bodies are cut short and marked bodyTruncated.",
       inputSchema: jsonSchema<{ maxResults: number }>({
         type: "object",
         properties: {
@@ -63,7 +72,7 @@ export function getGmailTools(auth0Token: string, userId: string) {
             userId: "me",
             q: "is:unread",
             maxResults: count,
-          });
+          }, GMAIL_READ_OPTIONS);
           const ids = (list.data.messages ?? [])
             .map((message) => message.id)
             .filter((id): id is string => typeof id === "string")
@@ -73,6 +82,11 @@ export function getGmailTools(auth0Token: string, userId: string) {
             return wrapUntrustedExternalContent({ emails: [], count: 0 });
           }
 
+          const bodyLimit = Math.min(
+            MAX_BODY_CHARS_PER_EMAIL,
+            Math.floor(TOTAL_BODY_CHARS / ids.length)
+          );
+
           // One unreadable message (deleted mid-listing, transient 5xx) must not
           // sink the whole listing — report what we could read.
           const settled = await Promise.allSettled(
@@ -80,18 +94,21 @@ export function getGmailTools(auth0Token: string, userId: string) {
               const detail = await gmail.users.messages.get({
                 userId: "me",
                 id,
-                format: "metadata",
-                metadataHeaders: ["From", "Subject", "Date"],
-              });
+                format: "full",
+              }, GMAIL_READ_OPTIONS);
               const headers = detail.data.payload?.headers ?? [];
               const get = (name: string) =>
-                headers.find((header) => header.name === name)?.value ?? "";
+                headers.find(
+                  (header) => header.name?.toLowerCase() === name.toLowerCase()
+                )?.value ?? "";
+              const body = extractEmailText(detail.data.payload, bodyLimit);
               return {
                 id,
                 from: get("From"),
                 subject: get("Subject"),
                 date: get("Date"),
-                snippet: detail.data.snippet ?? "",
+                body: body.text || (detail.data.snippet ?? ""),
+                ...(body.truncated ? { bodyTruncated: true } : {}),
               };
             })
           );
@@ -110,7 +127,7 @@ export function getGmailTools(auth0Token: string, userId: string) {
             ...(failed > 0
               ? { note: `${failed} message(s) could not be read and were skipped.` }
               : {}),
-          });
+          }, MAX_LIST_OUTPUT_CHARS);
         } catch (error) {
           throwToolError("listUnreadEmails", error, GMAIL_PROVIDER);
         }

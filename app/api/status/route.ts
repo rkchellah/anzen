@@ -2,7 +2,15 @@ import { NextResponse } from "next/server";
 import { auth0, exchangeTokenForProvider, type Provider } from "@/lib/auth0";
 import { apiError, unauthorized } from "@/lib/api-response";
 import { isTokenVaultScopesEnabled } from "@/lib/auth0-scopes";
+import { HttpTimeoutError, withDeadline } from "@/lib/http";
 import { getConnectedProvidersFromMyAccount } from "@/lib/my-account-api";
+
+/**
+ * Ceiling for each of the two checks below. Together with the session token
+ * lookup (up to 10s) this must stay under STATUS_TIMEOUT_MS in client-api.ts,
+ * or the browser gives up before the fallback has had its turn.
+ */
+const CHECK_TIMEOUT_MS = 8_000;
 
 const PROVIDERS: Provider[] = ["github", "google-oauth2", "sign-in-with-slack"];
 
@@ -48,7 +56,11 @@ export async function GET() {
   // succeed for login identities that are not Token Vault linked accounts.
   if (isTokenVaultScopesEnabled()) {
     try {
-      const linked = await getConnectedProvidersFromMyAccount();
+      const linked = await withDeadline(
+        "Auth0 My Account",
+        CHECK_TIMEOUT_MS,
+        getConnectedProvidersFromMyAccount()
+      );
       const results = Object.fromEntries(
         PROVIDERS.map((provider) => [provider, { success: linked[provider] }])
       );
@@ -63,10 +75,17 @@ export async function GET() {
   }
 
   try {
-    const results = await probeTokenExchange(tokenResult.token);
+    const results = await withDeadline(
+      "Auth0 Token Vault",
+      CHECK_TIMEOUT_MS,
+      probeTokenExchange(tokenResult.token)
+    );
     return NextResponse.json({ results, source: "token_exchange_probe" });
   } catch (error) {
     console.error("[status] Connection probe failed:", error);
+    if (error instanceof HttpTimeoutError) {
+      return apiError("Auth0 is taking too long to respond. Try again.", 504);
+    }
     return apiError("Couldn't check your connections. Try again.", 502);
   }
 }

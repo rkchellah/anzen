@@ -13,6 +13,9 @@ export function wrapUntrustedExternalContent(
 ): string {
   let serialized =
     typeof data === "string" ? data : JSON.stringify(data, null, 2);
+  // Escape every "<" so content can't close the tag below and pose as
+  // instructions. In JSON, \u003c is still read as "<".
+  serialized = serialized.replaceAll("<", "\\u003c");
   if (serialized.length > maxChars) {
     serialized = `${serialized.slice(0, maxChars)}\n… [truncated]`;
   }

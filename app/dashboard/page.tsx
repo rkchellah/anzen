@@ -12,6 +12,7 @@ export default async function DashboardPage() {
 
   return (
     <DashboardClient
+      userId={session.user.sub}
       userName={session.user.name ?? "User"}
       userEmail={session.user.email ?? ""}
       tokenVaultScopesEnabled={isTokenVaultScopesEnabled()}

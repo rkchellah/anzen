@@ -22,7 +22,7 @@ const MAX_EMAIL_COUNT = 25;
 /** Body text is shared across the listing so many emails can't flood the model. */
 const TOTAL_BODY_CHARS = 16_000;
 const MAX_BODY_CHARS_PER_EMAIL = 2_000;
-const MAX_LIST_OUTPUT_CHARS = 32_000;
+const MAX_LIST_OUTPUT_CHARS = 38_000;
 
 /** googleapis has no default timeout; a hung read would stall the whole chat. */
 const GMAIL_READ_OPTIONS = { timeout: 10_000 };
@@ -107,8 +107,12 @@ export function getGmailTools(auth0Token: string, userId: string) {
                 from: get("From"),
                 subject: get("Subject"),
                 date: get("Date"),
-                body: body.text || (detail.data.snippet ?? ""),
+                body: body.text,
                 ...(body.truncated ? { bodyTruncated: true } : {}),
+                // Gmail's own preview, for when the body alone may miss the point.
+                ...(body.truncated || !body.text
+                  ? { snippet: detail.data.snippet ?? "" }
+                  : {}),
               };
             })
           );

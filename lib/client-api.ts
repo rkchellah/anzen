@@ -8,8 +8,8 @@
 
 export const CLIENT_TIMEOUT_MS = 15_000;
 
-/** /api/status chains several Auth0 calls; its own limits add up to ~26s. */
-export const STATUS_TIMEOUT_MS = 30_000;
+/** /api/status chains several Auth0 calls; its own limits add up to ~31s. */
+export const STATUS_TIMEOUT_MS = 40_000;
 
 export class ApiRequestError extends Error {
   readonly status: number | null;

@@ -417,11 +417,13 @@ Consolidated from hackathon build notes, Auth0 dashboard work, and post-submissi
 **Found:** The production Upstash hostname stopped resolving, so the rate limiter refused every chat with a misleading "too fast" message. Reviewing that turned up the other problems below.  
 **Fix:**
 - A limiter outage returns 503 with an "unavailable" message; 429 is only for real rate limiting. A limiter timeout, which the library reports as success, is also refused in production.
-- `/api/status` bounds each Auth0 check at 8s and the browser waits 30s, so the fallback check can finish. The chat notice names the connection check instead of looking like a chat failure.
+- `/api/status` bounds the account listing and the fallback check at 8s each and the browser waits 40s, so the fallback check can finish. The chat notice names the connection check instead of looking like a chat failure.
 - Saved chats compare the last message's content, not its id, so a half-streamed answer no longer blocks saving the finished one.
-- Stop is wired to `useChat`. It is hidden while a confirmed write runs, because stopping cannot recall it.
-- `AnzenOnboarding` is rendered. First run can be skipped only if saving fails.
-- `listUnreadEmails` reads body text (max 2,000 characters per email, 16,000 per listing) with a 10s timeout per Gmail call. Privacy text updated to say so.  
+- Stop is wired to `useChat`. It is hidden while an answered write is being processed. `lib/chat-message-repair.ts` closes writes left unanswered by a lost connection, so the chat keeps working.
+- `AnzenOnboarding` is rendered. It opens only after the profile loads successfully with no name. First run can be skipped only if saving fails.
+- `listUnreadEmails` reads body text (max 2,000 characters per email, 16,000 per listing) with a 10s timeout per Gmail call. Privacy text updated to say so.
+- `wrapUntrustedExternalContent` escapes `<`, so an email cannot close the wrapper tag.
+- Saved chats are stored per account, without the raw results of read tools. The old shared history goes to the first account that signs in, then is deleted.
 **Tests:** `node scripts/test-chat-reliability.mjs`  
 **Not done:** restoring the Upstash database is an account change, not a code change.  
 **Severity:** high  

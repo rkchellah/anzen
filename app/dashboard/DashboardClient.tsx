@@ -148,10 +148,13 @@ const SUGGESTIONS = [
 ];
 
 export default function DashboardClient({
+  userId,
   userName,
   userEmail,
   tokenVaultScopesEnabled,
 }: {
+  /** Keys this account's saved chats in the browser. */
+  userId: string;
   userName: string;
   userEmail: string;
   tokenVaultScopesEnabled: boolean;
@@ -174,7 +177,7 @@ export default function DashboardClient({
   const [chats, setChats] = useState<StoredChat[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile>(emptyProfile());
-  // `null` = not loaded yet, so the dialog can't flash before we know whether
+  // Stays false until a load succeeds, so the dialog can't show before we know whether
   // this user has already been through it.
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -217,10 +220,10 @@ export default function DashboardClient({
     },
   });
   const isLoading = chatStatus === "streaming" || chatStatus === "submitted";
-  // Stopping can't recall a write the user already confirmed, so don't offer it
-  // while one is running.
+  // An answered write is on its way to the server. Stopping can't recall one that
+  // was confirmed, and would leave one that was cancelled without a result.
   const writeInProgress = getToolParts(messages.at(-1) ?? {}).some(
-    (part) => part.state === "approval-responded" && part.approval?.approved === true
+    (part) => part.state === "approval-responded"
   );
   const pendingApprovals = findPendingManualApprovals(messages);
 
@@ -329,8 +332,8 @@ export default function DashboardClient({
   // in browser storage (lib/chat-history) and are read here only so the next
   // save merges against them instead of overwriting the list.
   useEffect(() => {
-    setChats(loadChats());
-  }, []);
+    setChats(loadChats(userId));
+  }, [userId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -341,14 +344,14 @@ export default function DashboardClient({
           cache: "no-store",
           signal: controller.signal,
         });
-        if (data.profile) setProfile(data.profile);
+        if (!data.profile) return;
+        setProfile(data.profile);
+        setProfileLoaded(true);
       } catch (error) {
         if (isAbortError(error)) return;
-        // Treated as "not onboarded yet": the dialog is recoverable, a wrong
-        // name in the agent's prompt is not.
+        // Not the same as "no name yet": asking again would lock out someone who
+        // already answered, and could overwrite what they saved.
         console.error("[profile]", error);
-      } finally {
-        if (!controller.signal.aborted) setProfileLoaded(true);
       }
     }
 
@@ -377,13 +380,13 @@ export default function DashboardClient({
           updatedAt: Date.now(),
           messages,
         });
-        saveChats(next);
+        saveChats(userId, next);
         return next;
       });
     }, 400);
 
     return () => window.clearTimeout(timer);
-  }, [messages, activeChatId]);
+  }, [messages, activeChatId, userId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -451,7 +454,7 @@ export default function DashboardClient({
   const handleDeleteChat = (id: string) => {
     setChats((previous) => {
       const next = removeChat(previous, id);
-      saveChats(next);
+      saveChats(userId, next);
       return next;
     });
     // Deleting the thread you are reading leaves you on an empty new one

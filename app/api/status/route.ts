@@ -6,8 +6,8 @@ import { HttpTimeoutError, withDeadline } from "@/lib/http";
 import { getConnectedProvidersFromMyAccount } from "@/lib/my-account-api";
 
 /**
- * Ceiling for each of the two checks below. Together with the session token
- * lookup (up to 10s) this must stay under STATUS_TIMEOUT_MS in client-api.ts,
+ * Ceiling for each of the two checks below. Together with the two token
+ * steps (up to 15s, capped by the Auth0 SDK) this must stay under STATUS_TIMEOUT_MS in client-api.ts,
  * or the browser gives up before the fallback has had its turn.
  */
 const CHECK_TIMEOUT_MS = 8_000;
@@ -56,11 +56,7 @@ export async function GET() {
   // succeed for login identities that are not Token Vault linked accounts.
   if (isTokenVaultScopesEnabled()) {
     try {
-      const linked = await withDeadline(
-        "Auth0 My Account",
-        CHECK_TIMEOUT_MS,
-        getConnectedProvidersFromMyAccount()
-      );
+      const linked = await getConnectedProvidersFromMyAccount(CHECK_TIMEOUT_MS);
       const results = Object.fromEntries(
         PROVIDERS.map((provider) => [provider, { success: linked[provider] }])
       );

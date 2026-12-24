@@ -12,6 +12,7 @@ import { getGithubTools } from "@/agent/tools/github";
 import { getGmailTools } from "@/agent/tools/gmail";
 import { getSlackTools } from "@/agent/tools/slack";
 import { chatStreamErrorMessage } from "@/lib/ai-chat";
+import { closeAbandonedToolCalls } from "@/lib/chat-message-repair";
 import { getChatModel, resolveRequestedModel } from "@/lib/ai-provider";
 import { getUserProfile } from "@/lib/profile-store";
 
@@ -110,7 +111,7 @@ export async function POST(req: Request) {
 
   let modelMessages;
   try {
-    modelMessages = await convertToModelMessages(uiMessages, {
+    modelMessages = await convertToModelMessages(closeAbandonedToolCalls(uiMessages), {
       ignoreIncompleteToolCalls: true,
     });
   } catch (error) {

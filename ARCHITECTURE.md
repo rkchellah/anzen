@@ -22,7 +22,7 @@ Separately from credentials, Anzen stores per-user app state keyed by Auth0 user
 | `audit:<userId>` | Write-action audit log with full parameters, newest 200 entries |
 | `anzen:chat:*` | Upstash sliding-window chat rate-limit counters (20 requests/min per user) |
 
-The store is Upstash Redis when `KV_REST_API_URL` and `KV_REST_API_TOKEN` are set. Without them, permissions, profile and audit fall back to `.data/*.json` (development only), and the rate limiter is disabled in development but rejects chat requests in production. In production without Redis, permissions ignore the file store: every provider reads as `read` and saving a setting fails.
+The store is Upstash Redis when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set. Without them, permissions, profile and audit fall back to `.data/*.json` (development only), and the rate limiter is disabled in development but rejects chat requests in production. In production without Redis, permissions ignore the file store: every provider reads as `read` and saving a setting fails.
 
 ---
 
@@ -219,7 +219,7 @@ flowchart TB
 | `GROQ_API_KEY` | Optional — Groq Whisper for voice transcription only |
 | `DEEPSEEK_MODELS` | Optional — comma-separated model ids for the picker |
 | `DEEPSEEK_MODEL` | Override DeepSeek model id (default: `deepseek-v4-flash`) |
-| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Upstash Redis for permissions, profile, audit log and rate limiting. Required in production. |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis for permissions, profile, audit log and rate limiting. Required in production. The older `KV_REST_API_URL` / `KV_REST_API_TOKEN` pair is used only when these are not both set. |
 
 Diagnostic endpoint: `GET /api/auth/setup` (env + scope report).
 

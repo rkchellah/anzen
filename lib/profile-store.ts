@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
-import { getRedisClient } from "@/lib/kv-client";
+import { getRedisClient } from "@/lib/redis";
 import { emptyProfile, normalizeProfile, type UserProfile } from "@/lib/profile";
 
 /**

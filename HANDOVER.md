@@ -217,7 +217,7 @@ ARCHITECTURE.md | BUGLOG.md | GOAL.md | HANDOVER.md (this file)
 1. **If continuing GOAL.md:** User should say **“approve Phase 5”** → rate limiting + gitleaks (requires Upstash Redis env on Vercel).
 2. **If fixing build:** One-line null guard in `proxy.ts:89`.
 3. **If testing Phase 4:** Set GitHub to Read only in Connections, ask bot to close an issue — confirm blocked with clear message (no API attempt before server check on confirm).
-4. **Production storage:** Set `KV_REST_API_URL` + `KV_REST_API_TOKEN` for durable permissions on Vercel (local dev uses `.data/`).
+4. **Production storage:** Set `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` for durable permissions on Vercel (local dev uses `.data/`).
 
 ---
 

@@ -233,7 +233,7 @@ export function Chat({
                 allowAttachments
                 files={files}
                 setFiles={setFiles}
-                stop={handleStop}
+                stop={stop ? handleStop : undefined}
                 isGenerating={isGenerating}
                 transcribeAudio={transcribeAudio}
                 placeholder="Message Anzen…"

@@ -89,3 +89,28 @@ export async function fetchWithRetry(
 
   throw lastError instanceof Error ? lastError : new Error("Request failed");
 }
+
+/**
+ * Reject with {@link HttpTimeoutError} if `work` hasn't settled in time. Bounds
+ * a chain of calls that each have their own timeout. Does not cancel `work`.
+ */
+export async function withDeadline<T>(
+  label: string,
+  timeoutMs: number,
+  work: Promise<T>
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new HttpTimeoutError(label, timeoutMs)),
+          timeoutMs
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

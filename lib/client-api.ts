@@ -8,6 +8,9 @@
 
 export const CLIENT_TIMEOUT_MS = 15_000;
 
+/** /api/status chains several Auth0 calls; its own limits add up to ~31s. */
+export const STATUS_TIMEOUT_MS = 40_000;
+
 export class ApiRequestError extends Error {
   readonly status: number | null;
   /** True for offline / timeout / DNS failures — i.e. the request never landed. */
@@ -135,6 +138,12 @@ export function errorMessage(error: unknown, fallback: string): string {
  * Unwrap the envelope instead of showing JSON to the user.
  */
 export function chatErrorMessage(error: unknown, fallback: string): string {
+  // Browsers report a dropped connection as a TypeError with their own wording
+  // ("Failed to fetch", "Load failed", "network error").
+  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) {
+    return offlineMessage();
+  }
+
   const raw = errorMessage(error, "").trim();
   if (!raw) return fallback;
   if (!raw.startsWith("{")) return raw;

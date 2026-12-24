@@ -49,19 +49,25 @@ async function writeFileStore(data: ProfileFile): Promise<void> {
   await rename(temp, DATA_FILE);
 }
 
+/** For callers where a name is optional: a failed read counts as no name. */
 export async function getUserProfile(userId: string): Promise<UserProfile> {
+  try {
+    return await readUserProfile(userId);
+  } catch (error) {
+    // A name lookup must never fail the chat request that wanted it.
+    console.error("[profile-store] Redis read failed:", error);
+    return emptyProfile();
+  }
+}
+
+/** Throws when storage is down, so "no name saved" and "can't tell" differ. */
+export async function readUserProfile(userId: string): Promise<UserProfile> {
   if (!userId) return emptyProfile();
 
   const redis = await getRedisClient();
   if (redis) {
-    try {
-      const stored = await redis.get<UserProfile>(redisKey(userId));
-      return normalizeProfile(stored ?? undefined);
-    } catch (error) {
-      // A name lookup must never fail the chat request that wanted it.
-      console.error("[profile-store] Redis read failed:", error);
-      return emptyProfile();
-    }
+    const stored = await redis.get<UserProfile>(redisKey(userId));
+    return normalizeProfile(stored ?? undefined);
   }
 
   const file = await readFileStore();

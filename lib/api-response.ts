@@ -22,6 +22,24 @@ export function apiError(
   return NextResponse.json(body, { status, headers: extra?.headers });
 }
 
+/** Response for a refused `checkChatRateLimit`: 429 if limited, 503 if it's down. */
+export function rateLimitError(refusal: {
+  reason: "limited" | "unavailable";
+  retryAfterSeconds: number;
+}): NextResponse<ApiError> {
+  const extra = {
+    retryAfterSeconds: refusal.retryAfterSeconds,
+    headers: { "Retry-After": String(refusal.retryAfterSeconds) },
+  };
+  return refusal.reason === "limited"
+    ? apiError("You're sending requests too fast. Try again shortly.", 429, extra)
+    : apiError(
+        "Anzen is temporarily unavailable because it can't reach its database. This isn't caused by anything you did. Try again later.",
+        503,
+        extra
+      );
+}
+
 export const unauthorized = (message = "Not authenticated") =>
   apiError(message, 401);
 

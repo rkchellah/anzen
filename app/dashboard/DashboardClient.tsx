@@ -4,15 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, RefreshCw, ShieldQuestion } from "lucide-react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { getToolParts } from "@/agent/action-descriptions";
 import { findPendingManualApprovals, hasPendingManualApprovals } from "@/agent/pending-approvals";
 import {
   chatErrorMessage,
   errorMessage,
   isAbortError,
   requestJson,
+  STATUS_TIMEOUT_MS,
 } from "@/lib/client-api";
 import {
   deriveChatTitle,
+  isChatSaved,
   loadChats,
   newChatId,
   removeChat,
@@ -145,10 +148,13 @@ const SUGGESTIONS = [
 ];
 
 export default function DashboardClient({
+  userId,
   userName,
   userEmail,
   tokenVaultScopesEnabled,
 }: {
+  /** Keys this account's saved chats in the browser. */
+  userId: string;
   userName: string;
   userEmail: string;
   tokenVaultScopesEnabled: boolean;
@@ -171,10 +177,11 @@ export default function DashboardClient({
   const [chats, setChats] = useState<StoredChat[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile>(emptyProfile());
-  // `null` = not loaded yet, so the dialog can't flash before we know whether
+  // Stays false until a load succeeds, so the dialog can't show before we know whether
   // this user has already been through it.
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [editingName, setEditingName] = useState(false);
+  const [onboardingSkipped, setOnboardingSkipped] = useState(false);
   const [models, setModels] = useState<AnzenModelOption[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const { isDark: d, toggleDarkMode } = useAnzenTheme();
@@ -204,7 +211,7 @@ export default function DashboardClient({
     []
   );
 
-  const { messages, sendMessage, status: chatStatus, setMessages, addToolApprovalResponse, error: chatError, clearError } = useChat({
+  const { messages, sendMessage, stop, status: chatStatus, setMessages, addToolApprovalResponse, error: chatError, clearError } = useChat({
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onError: (error) => {
@@ -213,6 +220,11 @@ export default function DashboardClient({
     },
   });
   const isLoading = chatStatus === "streaming" || chatStatus === "submitted";
+  // An answered write is on its way to the server. Stopping can't recall one that
+  // was confirmed, and would leave one that was cancelled without a result.
+  const writeInProgress = getToolParts(messages.at(-1) ?? {}).some(
+    (part) => part.state === "approval-responded"
+  );
   const pendingApprovals = findPendingManualApprovals(messages);
 
   // One controller per concern so a refresh supersedes its own in-flight
@@ -275,7 +287,10 @@ export default function DashboardClient({
     try {
       const data = await requestJson<{
         results?: Record<string, { success?: boolean }>;
-      }>("/api/status", { signal: controller.signal });
+      }>("/api/status", {
+        signal: controller.signal,
+        timeoutMs: STATUS_TIMEOUT_MS,
+      });
       const results = data.results ?? {};
       setConnStatus({
         github: results["github"]?.success === true,
@@ -317,8 +332,8 @@ export default function DashboardClient({
   // in browser storage (lib/chat-history) and are read here only so the next
   // save merges against them instead of overwriting the list.
   useEffect(() => {
-    setChats(loadChats());
-  }, []);
+    setChats(loadChats(userId));
+  }, [userId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -329,14 +344,14 @@ export default function DashboardClient({
           cache: "no-store",
           signal: controller.signal,
         });
-        if (data.profile) setProfile(data.profile);
+        if (!data.profile) return;
+        setProfile(data.profile);
+        setProfileLoaded(true);
       } catch (error) {
         if (isAbortError(error)) return;
-        // Treated as "not onboarded yet": the dialog is recoverable, a wrong
-        // name in the agent's prompt is not.
+        // Not the same as "no name yet": asking again would lock out someone who
+        // already answered, and could overwrite what they saved.
         console.error("[profile]", error);
-      } finally {
-        if (!controller.signal.aborted) setProfileLoaded(true);
       }
     }
 
@@ -357,13 +372,7 @@ export default function DashboardClient({
         // would rewrite the chat with a fresh `updatedAt` and jump it to the
         // top of the sidebar for having been read.
         const stored = previous.find((chat) => chat.id === id);
-        if (
-          stored &&
-          stored.messages.length === messages.length &&
-          stored.messages.at(-1)?.id === messages.at(-1)?.id
-        ) {
-          return previous;
-        }
+        if (isChatSaved(stored, messages)) return previous;
 
         const next = upsertChat(previous, {
           id,
@@ -371,13 +380,13 @@ export default function DashboardClient({
           updatedAt: Date.now(),
           messages,
         });
-        saveChats(next);
+        saveChats(userId, next);
         return next;
       });
     }, 400);
 
     return () => window.clearTimeout(timer);
-  }, [messages, activeChatId]);
+  }, [messages, activeChatId, userId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -445,7 +454,7 @@ export default function DashboardClient({
   const handleDeleteChat = (id: string) => {
     setChats((previous) => {
       const next = removeChat(previous, id);
-      saveChats(next);
+      saveChats(userId, next);
       return next;
     });
     // Deleting the thread you are reading leaves you on an empty new one
@@ -567,6 +576,21 @@ export default function DashboardClient({
       defaultOpen={false}
       className="h-screen overflow-hidden"
     >
+      <AnzenOnboarding
+        open={(needsOnboarding && !onboardingSkipped) || editingName}
+        profile={profile}
+        suggestedFullName={identity.first ? identity.full : undefined}
+        firstRun={!editingName}
+        onSaved={(saved) => {
+          setProfile(saved);
+          setEditingName(false);
+        }}
+        onDismiss={() => {
+          setEditingName(false);
+          setOnboardingSkipped(true);
+        }}
+      />
+
       <AnzenSidebar
         activePage={activePage}
         onNavigate={setActivePage}
@@ -653,6 +677,7 @@ export default function DashboardClient({
                 onSubmit={handleSend}
                 onSuggestion={handleSuggestion}
                 isGenerating={isLoading}
+                stop={writeInProgress ? undefined : () => void stop()}
                 suggestions={SUGGESTIONS}
                 toolApprovals={
                   <AnzenToolApprovals
@@ -689,6 +714,7 @@ export default function DashboardClient({
                     )}
                     {statusError && (
                       <Alert variant="destructive">
+                        <AlertTitle>Couldn&apos;t check your connected apps</AlertTitle>
                         <AlertDescription className="flex flex-wrap items-center gap-2">
                           <span>{statusError}</span>
                           <Button size="sm" variant="outline" onClick={() => void fetchConnectionStatus()}>

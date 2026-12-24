@@ -1,7 +1,7 @@
 import { auth0, type Provider } from "@/lib/auth0";
 import { isTokenVaultScopesEnabled } from "@/lib/auth0-scopes";
 import { matchesProviderConnection } from "@/lib/auth-connections";
-import { fetchWithRetry, fetchWithTimeout } from "@/lib/http";
+import { fetchWithRetry, fetchWithTimeout, withDeadline } from "@/lib/http";
 
 const MY_ACCOUNT_SCOPES =
   "read:me:connected_accounts delete:me:connected_accounts";
@@ -114,11 +114,19 @@ export async function deleteConnectedAccount(
   }
 }
 
-export async function getConnectedProvidersFromMyAccount(): Promise<
-  Record<Provider, boolean>
-> {
+/**
+ * The deadline covers only the listing. Abandoning the token step could lose a
+ * rotated refresh token before it is saved to the session, signing the user out.
+ */
+export async function getConnectedProvidersFromMyAccount(
+  listTimeoutMs: number
+): Promise<Record<Provider, boolean>> {
   const { token } = await getMyAccountAccessToken();
-  const accounts = await listAllConnectedAccounts(token);
+  const accounts = await withDeadline(
+    "Auth0 My Account",
+    listTimeoutMs,
+    listAllConnectedAccounts(token)
+  );
 
   return {
     github: findConnectedAccount(accounts, "github") !== undefined,

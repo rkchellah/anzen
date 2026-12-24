@@ -7,14 +7,14 @@ import {
   unauthorized,
 } from "@/lib/api-response";
 import { isProfileComplete, normalizeProfile } from "@/lib/profile";
-import { getUserProfile, setUserProfile } from "@/lib/profile-store";
+import { readUserProfile, setUserProfile } from "@/lib/profile-store";
 
 export async function GET() {
   const session = await auth0.getSession();
   if (!session?.user.sub) return unauthorized();
 
   try {
-    const profile = await getUserProfile(session.user.sub);
+    const profile = await readUserProfile(session.user.sub);
     return NextResponse.json({ profile, complete: isProfileComplete(profile) });
   } catch (error) {
     return serverError("profile", error, "Couldn't load your profile.");

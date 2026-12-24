@@ -22,14 +22,16 @@ export function AnzenOnboarding({
   /** Auth0's guess, offered as a starting point rather than imposed. */
   suggestedFullName,
   onSaved,
+  firstRun,
   onDismiss,
 }: {
   open: boolean;
   profile: UserProfile;
   suggestedFullName?: string;
   onSaved: (profile: UserProfile) => void;
-  /** Only passed when editing an existing name — first-run has no way out. */
-  onDismiss?: () => void;
+  /** First run can't be dismissed unless saving fails; an edit always can. */
+  firstRun: boolean;
+  onDismiss: () => void;
 }) {
   const [fullName, setFullName] = useState("");
   const [preferredName, setPreferredName] = useState("");
@@ -49,6 +51,8 @@ export function AnzenOnboarding({
   }, [open, profile, suggestedFullName]);
 
   const trimmedPreferred = preferredName.trim();
+  // A storage outage must not lock the user out of the whole app.
+  const canDismiss = !firstRun || error !== null;
   const canSave = trimmedPreferred.length > 0 && !saving;
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -78,11 +82,11 @@ export function AnzenOnboarding({
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
-        if (!next) onDismiss?.();
+        if (!next && canDismiss) onDismiss();
       }}
       // First run is not dismissable: there is nothing behind this to use yet,
       // and a half-onboarded user is a worse state than an unstarted one.
-      disablePointerDismissal={!onDismiss}
+      disablePointerDismissal={!canDismiss}
     >
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/55 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-sm" />
@@ -148,13 +152,13 @@ export function AnzenOnboarding({
                 {saving ? "Saving…" : "Continue"}
                 {!saving && <CtaArrow />}
               </button>
-              {onDismiss && (
+              {canDismiss && (
                 <button
                   type="button"
                   onClick={onDismiss}
                   className="anzen-cta anzen-cta-quiet"
                 >
-                  Cancel
+                  {firstRun ? "Skip for now" : "Cancel"}
                 </button>
               )}
             </div>

@@ -6,7 +6,15 @@ export const CHAT_RATE_LIMIT_PER_MINUTE = 20;
 
 type RateLimitResult =
   | { allowed: true }
-  | { allowed: false; retryAfterSeconds: number };
+  | { allowed: false; reason: "limited"; retryAfterSeconds: number }
+  /** The limiter itself is down — the user did nothing wrong. */
+  | { allowed: false; reason: "unavailable"; retryAfterSeconds: number };
+
+const UNAVAILABLE: RateLimitResult = {
+  allowed: false,
+  reason: "unavailable",
+  retryAfterSeconds: 5,
+};
 
 let chatRateLimiter: Ratelimit | null = null;
 let warnedNoRedisInProduction = false;
@@ -41,9 +49,7 @@ export async function checkChatRateLimit(userId: string): Promise<RateLimitResul
     limiter = await getChatRateLimiter();
   } catch (error) {
     console.error("[rate-limit] Rate limiter setup failed:", error);
-    return isProduction()
-      ? { allowed: false, retryAfterSeconds: 5 }
-      : { allowed: true };
+    return isProduction() ? UNAVAILABLE : { allowed: true };
   }
   if (!limiter) {
     if (!isProduction()) return { allowed: true };
@@ -53,7 +59,7 @@ export async function checkChatRateLimit(userId: string): Promise<RateLimitResul
         "[rate-limit] Redis is not configured in production; rejecting chat requests until KV_REST_API_URL and KV_REST_API_TOKEN are set."
       );
     }
-    return { allowed: false, retryAfterSeconds: 5 };
+    return UNAVAILABLE;
   }
 
   let result;
@@ -61,9 +67,13 @@ export async function checkChatRateLimit(userId: string): Promise<RateLimitResul
     result = await limiter.limit(userId);
   } catch (error) {
     console.error("[rate-limit] Rate limit check failed:", error);
-    return isProduction()
-      ? { allowed: false, retryAfterSeconds: 5 }
-      : { allowed: true };
+    return isProduction() ? UNAVAILABLE : { allowed: true };
+  }
+  // The library reports success when Redis is too slow to answer. That is an
+  // unchecked request, so treat it like any other outage.
+  if (result.reason === "timeout" && isProduction()) {
+    console.error("[rate-limit] Rate limit check timed out.");
+    return UNAVAILABLE;
   }
   if (result.success) return { allowed: true };
 
@@ -71,5 +81,5 @@ export async function checkChatRateLimit(userId: string): Promise<RateLimitResul
     1,
     Math.ceil((result.reset - Date.now()) / 1000)
   );
-  return { allowed: false, retryAfterSeconds };
+  return { allowed: false, reason: "limited", retryAfterSeconds };
 }

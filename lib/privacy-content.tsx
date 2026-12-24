@@ -31,11 +31,11 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
   },
   {
     id: "ai",
-    title: "AI processing (DeepSeek)",
+    title: "AI processing (DeepSeek / Groq)",
     body: (
       <p style={{ margin: 0 }}>
-        Chat messages and content retrieved from your connected accounts — such as email subjects, Slack message
-        text, and GitHub issue titles — are sent to{" "}
+        Chat messages and content retrieved from your connected accounts — such as email subjects and body text, Slack
+        message text, and GitHub issue titles — are sent to{" "}
         <strong style={{ fontWeight: 600 }}>{AI_PROVIDER_PRIVACY_LABEL}</strong> to generate
         responses. If you use voice input, your audio is sent to Groq for transcription. Do not use Anzen with
         highly sensitive content you do not want processed by these AI providers.

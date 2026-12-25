@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import type { ConnectionKey } from "@/lib/auth-connections";
-import { getRedisClient } from "@/lib/kv-client";
+import { getRedisClient } from "@/lib/redis";
 import {
   defaultUserPermissions,
   isConnectionKey,
@@ -33,7 +33,7 @@ function warnNoRedisInProduction(): void {
   if (warnedNoRedisInProduction) return;
   warnedNoRedisInProduction = true;
   console.error(
-    "[permissions-store] Redis is not configured in production; every provider is read-only until KV_REST_API_URL and KV_REST_API_TOKEN are set."
+    "[permissions-store] Redis is not configured in production; every provider is read-only until UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are set."
   );
 }
 

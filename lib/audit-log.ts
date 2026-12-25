@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { mkdir, readFile, writeFile, rename } from "fs/promises";
 import path from "path";
-import { getRedisClient } from "@/lib/kv-client";
+import { getRedisClient } from "@/lib/redis";
 import { ToolUserError } from "@/lib/tool-errors";
 
 export type AuditOutcome = "success" | "failure";

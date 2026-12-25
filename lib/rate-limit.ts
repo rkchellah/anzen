@@ -1,5 +1,5 @@
 import { Ratelimit } from "@upstash/ratelimit";
-import { getRedisClient, redisConfigured } from "@/lib/kv-client";
+import { getRedisClient, redisConfigured } from "@/lib/redis";
 
 /** Per-user chat requests per minute (Phase 5). */
 export const CHAT_RATE_LIMIT_PER_MINUTE = 20;
@@ -56,7 +56,7 @@ export async function checkChatRateLimit(userId: string): Promise<RateLimitResul
     if (!warnedNoRedisInProduction) {
       warnedNoRedisInProduction = true;
       console.error(
-        "[rate-limit] Redis is not configured in production; rejecting chat requests until KV_REST_API_URL and KV_REST_API_TOKEN are set."
+        "[rate-limit] Redis is not configured in production; rejecting chat requests until UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are set."
       );
     }
     return UNAVAILABLE;

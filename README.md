@@ -59,7 +59,7 @@ Intentionally. Auth0 Token Vault handles credential storage and short-lived toke
 - **Profile** (full name and preferred name)
 - **Audit log** of write actions, including their full parameters (e.g. email body), capped at 200 entries per user
 
-This lives in Upstash Redis when `KV_REST_API_URL` and `KV_REST_API_TOKEN` are set, and otherwise in local `.data/*.json` files (development only — the file store cannot persist on read-only hosts such as Vercel). Redis also holds the chat rate-limit counters. Chat history stays in the browser.
+This lives in Upstash Redis when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set, and otherwise in local `.data/*.json` files (development only — the file store cannot persist on read-only hosts such as Vercel). Redis also holds the chat rate-limit counters. Chat history stays in the browser.
 
 ---
 

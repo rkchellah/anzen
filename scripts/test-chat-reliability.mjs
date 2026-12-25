@@ -200,5 +200,27 @@ await test("a profile outage is reported, but never fails chat", async () => {
   assert.equal(lenient.value.preferredName, "");
 });
 
+await test("Upstash variables win over KV ones, only as a full pair", async () => {
+  const hosts = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    hosts.push(`${new URL(url).host} ${new Headers(init.headers).get("authorization")}`);
+    return Response.json([{ result: null }]); // The client batches into pipelines.
+  };
+  try {
+    for (const [i, token] of ["new-token", ""].entries()) {
+      process.env.UPSTASH_REDIS_REST_URL = "https://new.invalid";
+      process.env.UPSTASH_REDIS_REST_TOKEN = token;
+      const { getRedisClient } = await import(`../lib/redis.ts?case=${i}`);
+      await (await getRedisClient()).get("x");
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
+  assert.deepEqual(hosts, ["new.invalid Bearer new-token", "gone.invalid Bearer test"]);
+});
+
 if (failures > 0) process.exit(1);
 console.log("\nAll chat reliability tests passed");

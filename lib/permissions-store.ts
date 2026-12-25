@@ -95,17 +95,17 @@ export async function getUserPermissions(
 ): Promise<UserPermissions> {
   if (!userId) return defaultUserPermissions();
 
-  const redis = await getRedisClient();
-  if (redis) {
-    try {
+  try {
+    const redis = await getRedisClient();
+    if (redis) {
       const stored = await redis.get<Partial<UserPermissions>>(redisKey(userId));
       return normalizePermissions(stored ?? undefined);
-    } catch (error) {
-      // Intentionally fail closed: the defaults are read-only, so a storage
-      // outage blocks writes instead of silently granting them.
-      console.error("[permissions-store] Redis read failed:", error);
-      return defaultUserPermissions();
     }
+  } catch (error) {
+    // Intentionally fail closed: the defaults are read-only, so a storage
+    // outage blocks writes instead of silently granting them.
+    console.error("[permissions-store] Redis read failed:", error);
+    return defaultUserPermissions();
   }
 
   if (isProduction()) {

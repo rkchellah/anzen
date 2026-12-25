@@ -222,5 +222,31 @@ await test("Upstash variables win over KV ones, only as a full pair", async () =
   assert.deepEqual(hosts, ["new.invalid Bearer new-token", "gone.invalid Bearer test"]);
 });
 
+await test("a pasted connection string is an outage, and never logged", async () => {
+  const logs = [];
+  const realError = console.error;
+  console.error = (...args) => logs.push(args.map((a) => a?.stack ?? String(a)).join(" "));
+  process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+  const { getUserPermissions } = await import("@/lib/permissions-store");
+  try {
+    for (const url of [
+      "redis-cli --tls -u redis://default:hunter2@db.invalid:6379",
+      "rediss://default:hunter2@db.invalid:6379",
+      "https://default:hunter2@db.invalid",
+      "db.invalid",
+    ]) {
+      process.env.UPSTASH_REDIS_REST_URL = url;
+      await assert.rejects(readUserProfile("u"), /not a REST URL/);
+      assert.equal((await getUserProfile("u")).preferredName, "");
+      assert.ok(Object.values(await getUserPermissions("u")).every((mode) => mode === "read"));
+    }
+  } finally {
+    console.error = realError;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
+  assert.ok(logs.length > 0 && !logs.join().includes("hunter2"));
+});
+
 if (failures > 0) process.exit(1);
 console.log("\nAll chat reliability tests passed");

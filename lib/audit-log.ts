@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { mkdir, readFile, writeFile, rename } from "fs/promises";
 import path from "path";
-import { getRedisClient } from "@/lib/redis";
+import { getRedisClient, loggableError } from "@/lib/redis";
 import { ToolUserError } from "@/lib/tool-errors";
 
 export type AuditOutcome = "success" | "failure";
@@ -174,7 +174,11 @@ async function recordAuditEntry(entry: AuditEntry): Promise<void> {
   try {
     await appendAuditEntry(entry);
   } catch (error) {
-    console.error("[audit-log] Failed to record entry:", entry.toolName, error);
+    console.error(
+      "[audit-log] Failed to record entry:",
+      entry.toolName,
+      loggableError(error)
+    );
   }
 }
 

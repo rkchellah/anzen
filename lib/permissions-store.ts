@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import type { ConnectionKey } from "@/lib/auth-connections";
-import { getRedisClient } from "@/lib/redis";
+import { getRedisClient, loggableError } from "@/lib/redis";
 import {
   defaultUserPermissions,
   isConnectionKey,
@@ -95,17 +95,17 @@ export async function getUserPermissions(
 ): Promise<UserPermissions> {
   if (!userId) return defaultUserPermissions();
 
-  const redis = await getRedisClient();
-  if (redis) {
-    try {
+  try {
+    const redis = await getRedisClient();
+    if (redis) {
       const stored = await redis.get<Partial<UserPermissions>>(redisKey(userId));
       return normalizePermissions(stored ?? undefined);
-    } catch (error) {
-      // Intentionally fail closed: the defaults are read-only, so a storage
-      // outage blocks writes instead of silently granting them.
-      console.error("[permissions-store] Redis read failed:", error);
-      return defaultUserPermissions();
     }
+  } catch (error) {
+    // Intentionally fail closed: the defaults are read-only, so a storage
+    // outage blocks writes instead of silently granting them.
+    console.error("[permissions-store] Redis read failed:", loggableError(error));
+    return defaultUserPermissions();
   }
 
   if (isProduction()) {

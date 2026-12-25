@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
-import { getRedisClient } from "@/lib/redis";
+import { getRedisClient, loggableError } from "@/lib/redis";
 import { emptyProfile, normalizeProfile, type UserProfile } from "@/lib/profile";
 
 /**
@@ -55,7 +55,7 @@ export async function getUserProfile(userId: string): Promise<UserProfile> {
     return await readUserProfile(userId);
   } catch (error) {
     // A name lookup must never fail the chat request that wanted it.
-    console.error("[profile-store] Redis read failed:", error);
+    console.error("[profile-store] Redis read failed:", loggableError(error));
     return emptyProfile();
   }
 }

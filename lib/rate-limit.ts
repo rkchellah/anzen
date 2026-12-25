@@ -1,5 +1,5 @@
 import { Ratelimit } from "@upstash/ratelimit";
-import { getRedisClient, redisConfigured } from "@/lib/redis";
+import { getRedisClient, loggableError, redisConfigured } from "@/lib/redis";
 
 /** Per-user chat requests per minute (Phase 5). */
 export const CHAT_RATE_LIMIT_PER_MINUTE = 20;
@@ -48,7 +48,7 @@ export async function checkChatRateLimit(userId: string): Promise<RateLimitResul
   try {
     limiter = await getChatRateLimiter();
   } catch (error) {
-    console.error("[rate-limit] Rate limiter setup failed:", error);
+    console.error("[rate-limit] Rate limiter setup failed:", loggableError(error));
     return isProduction() ? UNAVAILABLE : { allowed: true };
   }
   if (!limiter) {
@@ -66,7 +66,7 @@ export async function checkChatRateLimit(userId: string): Promise<RateLimitResul
   try {
     result = await limiter.limit(userId);
   } catch (error) {
-    console.error("[rate-limit] Rate limit check failed:", error);
+    console.error("[rate-limit] Rate limit check failed:", loggableError(error));
     return isProduction() ? UNAVAILABLE : { allowed: true };
   }
   // The library reports success when Redis is too slow to answer. That is an

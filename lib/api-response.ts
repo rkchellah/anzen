@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { loggableError } from "@/lib/redis";
 
 /**
  * One error shape for every route: `{ error: string }`, optionally with
@@ -54,7 +55,7 @@ export function serverError(
   error: unknown,
   message = "Something went wrong. Please try again."
 ): NextResponse<ApiError> {
-  console.error(`[${scope}]`, error);
+  console.error(`[${scope}]`, loggableError(error));
   return apiError(message, 500);
 }
 

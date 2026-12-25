@@ -234,18 +234,69 @@ await test("a pasted connection string is an outage, and never logged", async ()
       "rediss://default:hunter2@db.invalid:6379",
       "https://default:hunter2@db.invalid",
       "db.invalid",
+      "https://db.invalid\nUPSTASH_REDIS_REST_TOKEN=hunter2",
+      "https://db.invalid/?_token=hunter2",
+      "http://db.invalid",
     ]) {
       process.env.UPSTASH_REDIS_REST_URL = url;
       await assert.rejects(readUserProfile("u"), /not a REST URL/);
       assert.equal((await getUserProfile("u")).preferredName, "");
       assert.ok(Object.values(await getUserPermissions("u")).every((mode) => mode === "read"));
     }
+    process.env.UPSTASH_REDIS_REST_URL = "https://db.invalid";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "hunter2\nextra";
+    await assert.rejects(readUserProfile("u"), /not a REST token/);
+    await getUserProfile("u");
   } finally {
     console.error = realError;
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
   }
   assert.ok(logs.length > 0 && !logs.join().includes("hunter2"));
+});
+
+await test("a local http Redis works, in development and production", async () => {
+  process.env.UPSTASH_REDIS_REST_TOKEN = "token\n"; // A trailing newline is harmless.
+  try {
+    for (const [i, [env, url]] of [
+      ["production", "http://localhost:8079"],
+      ["development", "http://redis-proxy:80"],
+    ].entries()) {
+      process.env.NODE_ENV = env;
+      process.env.UPSTASH_REDIS_REST_URL = url;
+      const { getRedisClient } = await import(`../lib/redis.ts?http=${i}`);
+      assert.ok(await getRedisClient());
+    }
+  } finally {
+    process.env.NODE_ENV = "production";
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  }
+});
+
+await test("a rejected Redis command is logged without its contents", async () => {
+  const { runAuditedWrite } = await import("@/lib/audit-log");
+  const { getUserPermissions } = await import("@/lib/permissions-store");
+  const { setUserProfile } = await import("@/lib/profile-store");
+  const { serverError } = await import("@/lib/api-response");
+  const logs = [];
+  const realError = console.error;
+  const realFetch = globalThis.fetch;
+  console.error = (...args) => logs.push(args.map((a) => a?.stack ?? String(a)).join(" "));
+  globalThis.fetch = async () => Response.json({ error: "WRONGPASS" }, { status: 401 });
+  try {
+    await runAuditedWrite("PRIVATE", "sendEmail", { body: "PRIVATE" }, async () => "sent");
+    await getUserProfile("PRIVATE");
+    await getUserPermissions("PRIVATE");
+    await checkChatRateLimit("PRIVATE");
+    const saving = setUserProfile("PRIVATE", { fullName: "PRIVATE", preferredName: "PRIVATE" });
+    serverError("profile", await saving.catch((error) => error));
+  } finally {
+    console.error = realError;
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(logs.length, 5);
+  assert.ok(logs.every((line) => line.includes("WRONGPASS") && !line.includes("PRIVATE")), logs.join("\n"));
 });
 
 if (failures > 0) process.exit(1);

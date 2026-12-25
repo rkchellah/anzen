@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import type { ConnectionKey } from "@/lib/auth-connections";
-import { getRedisClient } from "@/lib/redis";
+import { getRedisClient, loggableError } from "@/lib/redis";
 import {
   defaultUserPermissions,
   isConnectionKey,
@@ -104,7 +104,7 @@ export async function getUserPermissions(
   } catch (error) {
     // Intentionally fail closed: the defaults are read-only, so a storage
     // outage blocks writes instead of silently granting them.
-    console.error("[permissions-store] Redis read failed:", error);
+    console.error("[permissions-store] Redis read failed:", loggableError(error));
     return defaultUserPermissions();
   }
 
